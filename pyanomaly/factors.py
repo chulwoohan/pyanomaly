@@ -452,6 +452,13 @@ def make_char_portfolios(panel, char_list, weighting):
     if weighting == 'vw':
         weight_col = size_col
     elif weighting == 'vw_cap':
+        # Dates without eligible NYSE stocks cannot be classified downstream.
+        valid = data['nyse_me'].groupby(level=0).transform('count').gt(0)
+        if not valid.all():
+            data = data.loc[valid].copy()
+            date_gb_idx = list(data.groupby(level=0).indices.values())
+        if data.empty:
+            raise ValueError('No formation months have eligible NYSE stocks.')
         # Cap at the NYSE 80th percentile of each month (JKP).
         data['me_cap'] = winsorize(data[size_col], (None, 0.2), ginfo=date_gb_idx, by_array=data['nyse_me'])
         weight_col = 'me_cap'
