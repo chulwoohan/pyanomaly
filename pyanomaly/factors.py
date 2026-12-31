@@ -447,11 +447,20 @@ def make_char_portfolios(panel, char_list, weighting):
     # Weight
     ########################################
     data['nyse_me'] = np.where(data['exchcd'] == 1, data[size_col], np.nan)  # NYSE me
+    date_gb_idx = list(data.groupby(level=0).indices.values())
 
     if weighting == 'vw':
         weight_col = size_col
     elif weighting == 'vw_cap':
-        data['me_cap'] = winsorize(data[size_col], (None, 0.2), by_array=data['nyse_me'])
+        # Dates without eligible NYSE stocks cannot be classified downstream.
+        valid = data['nyse_me'].groupby(level=0).transform('count').gt(0)
+        if not valid.all():
+            data = data.loc[valid].copy()
+            date_gb_idx = list(data.groupby(level=0).indices.values())
+        if data.empty:
+            raise ValueError('No formation months have eligible NYSE stocks.')
+        # Cap at the NYSE 80th percentile of each month (JKP).
+        data['me_cap'] = winsorize(data[size_col], (None, 0.2), ginfo=date_gb_idx, by_array=data['nyse_me'])
         weight_col = 'me_cap'
     else:  # weighting == 'ew':
         weight_col = None
@@ -459,7 +468,6 @@ def make_char_portfolios(panel, char_list, weighting):
     ########################################
     # Characteristic portfolios
     ########################################
-    date_gb_idx = list(data.groupby(level=0).indices.values())
     # Add identifier for the bottom 20%.
     size_split = [0.2,]
     size_class = 'size_class'
